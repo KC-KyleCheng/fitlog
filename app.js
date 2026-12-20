@@ -39,7 +39,7 @@ const builtInExercises = [
  ['romanian-deadlift','羅馬尼亞硬舉','Romanian Deadlift','腿部','槓鈴','臀腿後側訓練'],
  ['barbell-squat','槓鈴深蹲','Barbell Squat','腿部','槓鈴','複合式下肢訓練'],
  ['deadlift','硬舉','Deadlift','全身','槓鈴','全身複合式訓練']
-].map(([id,name,english,muscle,type,notes])=>({id,name,english,muscle,type,notes,builtin:true}));
+].map(([id,name,english,muscle,type,notes])=>({id,name,english,muscle,type,notes,builtin:true,defaultUnit:type==='自重'?'none':'kg'}));
 
 let state = { exercises: [], workouts: [] };
 let db;
@@ -87,7 +87,8 @@ function setPage(page){
  if(page==='workout')renderWorkout();if(page==='exercises')renderExerciseGrid();if(page==='history')renderHistory();if(page==='data')renderStats();
  window.scrollTo({top:0,behavior:'smooth'});
 }
-function getExercise(id){return state.exercises.find(e=>e.id===id)||{id,name:'已刪除的動作',english:'',muscle:'其他',type:'其他'};}
+function getExercise(id){return state.exercises.find(e=>e.id===id)||{id,name:'已刪除的動作',english:'',muscle:'其他',type:'其他',defaultUnit:'kg'};}
+function normalizeState(){state.exercises.forEach(ex=>{if(!['kg','lb','none'].includes(ex.defaultUnit))ex.defaultUnit=ex.type==='自重'?'none':'kg';});state.workouts.forEach(w=>(w.exercises||[]).forEach(item=>{const ex=getExercise(item.exerciseId);item.unit=['kg','lb','none'].includes(item.unit)?item.unit:(ex.defaultUnit||'kg');(item.sets||[]).forEach(s=>{if(!['kg','lb'].includes(s.unit))s.unit=item.unit==='none'?'kg':item.unit;});}));}
 function workoutForDate(date){return state.workouts.find(w=>w.date===date);}
 function getOrCreateWorkout(date){
  let w=workoutForDate(date);if(!w){w={id:uid(),date,exercises:[],createdAt:new Date().toISOString()};state.workouts.push(w);}return w;
@@ -105,7 +106,7 @@ function renderWorkout(){
  $('#workoutEmpty').classList.toggle('hidden',list.length>0);
  $('#workoutExercises').innerHTML=list.map((item,index)=>{
   const ex=getExercise(item.exerciseId);const sets=(item.sets||[]).slice(0,3);
-  return `<article class="workout-card" data-workout-exercise="${esc(item.id)}"><div class="workout-card-head">${exerciseArt(ex)}<div class="workout-card-info"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'')}</p><div class="tag-row"><span class="tag">${esc(ex.muscle)}</span><span class="tag">${esc(ex.type)}</span></div></div><div class="card-menu"><button class="tiny-button" title="移除動作" aria-label="移除${esc(ex.name)}" data-remove-workout-exercise="${esc(item.id)}">×</button></div></div><div class="sets-table"><div class="sets-header"><span>組別</span><span>重量（kg）</span><span>次數</span><span></span></div>${[0,1,2].map(i=>{const s=sets[i]||{weight:'',reps:''};const active=i<sets.length;return `<div class="set-row"><span class="set-number">${i+1}</span><input type="number" min="0" max="9999" step="0.5" inputmode="decimal" placeholder="${active?'重量':'—'}" aria-label="${esc(ex.name)}第${i+1}組重量公斤" data-set-field="weight" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.weight??''):''}" ${active?'':'disabled'}><input type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="${active?'次數':'—'}" aria-label="${esc(ex.name)}第${i+1}組次數" data-set-field="reps" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.reps??''):''}" ${active?'':'disabled'}><button class="remove-set" title="清除此組" aria-label="清除第${i+1}組" data-clear-set="${esc(item.id)}" data-set-index="${i}" ${active?'':'disabled'}>×</button></div>`;}).join('')}<div class="set-actions"><button class="add-set" data-add-set="${esc(item.id)}" ${sets.length>=3?'disabled':''}>＋ 新增一組（${sets.length}/3）</button><span class="set-help">最多 3 組</span></div><input class="exercise-notes" type="text" maxlength="200" placeholder="動作備註（選填）" aria-label="${esc(ex.name)}備註" data-item-notes="${esc(item.id)}" value="${esc(item.notes||'')}"></div></article>`;
+  return `<article class="workout-card" data-workout-exercise="${esc(item.id)}"><div class="workout-card-head">${exerciseArt(ex)}<div class="workout-card-info"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'')}</p><div class="tag-row"><span class="tag">${esc(ex.muscle)}</span><span class="tag">${esc(ex.type)}</span></div><label class="unit-control">本次單位 <select data-item-unit="${esc(item.id)}"><option value="kg" ${(item.unit||ex.defaultUnit||"kg")==="kg"?"selected":""}>kg</option><option value="lb" ${(item.unit||ex.defaultUnit||"kg")==="lb"?"selected":""}>lb</option><option value="none" ${(item.unit||ex.defaultUnit||"kg")==="none"?"selected":""}>不記重量</option></select></label></div><div class="card-menu"><button class="tiny-button" title="移除動作" aria-label="移除${esc(ex.name)}" data-remove-workout-exercise="${esc(item.id)}">×</button></div></div><div class="sets-table"><div class="sets-header"><span>組別</span><span>重量（${item.unit||ex.defaultUnit||"kg"}）</span><span>次數</span><span></span></div>${[0,1,2].map(i=>{const s=sets[i]||{weight:'',reps:''};const active=i<sets.length;return `<div class="set-row"><span class="set-number">${i+1}</span><input type="number" min="0" max="9999" step="0.5" inputmode="decimal" placeholder="${active?(item.unit||ex.defaultUnit||"kg"):"—"}" aria-label="${esc(ex.name)}第${i+1}組重量${item.unit||ex.defaultUnit||"kg"}" data-set-field="weight" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.weight??''):''}" ${active?'':'disabled'}><input type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="${active?'次數':'—'}" aria-label="${esc(ex.name)}第${i+1}組次數" data-set-field="reps" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.reps??''):''}" ${active?'':'disabled'}><button class="remove-set" title="清除此組" aria-label="清除第${i+1}組" data-clear-set="${esc(item.id)}" data-set-index="${i}" ${active?'':'disabled'}>×</button></div>`;}).join('')}<div class="set-actions"><button class="add-set" data-add-set="${esc(item.id)}" ${sets.length>=3?'disabled':''}>＋ 新增一組（${sets.length}/3）</button><span class="set-help">最多 3 組</span></div><input class="exercise-notes" type="text" maxlength="200" placeholder="動作備註（選填）" aria-label="${esc(ex.name)}備註" data-item-notes="${esc(item.id)}" value="${esc(item.notes||'')}"></div></article>`;
  }).join('');
 }
 function updateSet(itemId,index,field,value){
@@ -116,7 +117,7 @@ function updateSet(itemId,index,field,value){
 function addExerciseToWorkout(exerciseId){
  const date=$('#workoutDate').value||todayISO();const w=getOrCreateWorkout(date);
  if(w.exercises.some(e=>e.exerciseId===exerciseId)){toast('這個動作已在今天的訓練中');return;}
- w.exercises.push({id:uid(),exerciseId,sets:[{weight:'',reps:''}],notes:''});persist();renderWorkout();hideModal('exercisePickerModal');setPage('workout');toast('已加入訓練');
+ const ex=getExercise(exerciseId);const unit=ex.defaultUnit||'kg';w.exercises.push({id:uid(),exerciseId,unit,sets:[{weight:'',unit:unit==='none'?'kg':unit,reps:''}],notes:''});persist();renderWorkout();hideModal('exercisePickerModal');setPage('workout');toast('已加入訓練');
 }
 function openPicker(mode='add'){pickerMode=mode;$('#pickerSearch').value='';pickerMuscleFilter='全部';$$('#pickerFilters .filter-chip').forEach(b=>b.classList.toggle('selected',b.dataset.muscle==='全部'));renderPicker();showModal('exercisePickerModal');setTimeout(()=>$('#pickerSearch').focus(),100);}
 function renderPicker(){
@@ -128,7 +129,7 @@ function renderExerciseGrid(){
  const q=$('#exerciseSearch').value.trim().toLowerCase();
  const items=state.exercises.filter(e=>(exerciseMuscleFilter==='全部'||e.muscle===exerciseMuscleFilter)&&[e.name,e.english,e.muscle,e.type].join(' ').toLowerCase().includes(q));
  $('#exerciseCount').textContent=`${state.exercises.length} 個動作`;
- $('#exerciseGrid').innerHTML=items.map(ex=>`<article class="exercise-card">${exerciseArt(ex)}<div class="exercise-card-body"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'自訂動作')}</p><div class="tag-row"><span class="tag">${esc(ex.muscle)}</span><span class="tag">${esc(ex.type)}</span></div><button class="secondary-button" data-pick-exercise="${esc(ex.id)}">＋ 加入訓練</button></div></article>`).join('')||'<div class="empty-state"><h3>沒有符合的動作</h3><p>試試其他關鍵字，或建立自己的動作。</p></div>';
+ $('#exerciseGrid').innerHTML=items.map(ex=>`<article class="exercise-card">${exerciseArt(ex)}<div class="exercise-card-body"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'自訂動作')}</p><div class="tag-row"><span class="tag">${esc(ex.muscle)}</span><span class="tag">${esc(ex.type)}</span></div><label class="unit-control">預設重量單位 <select data-exercise-unit="${esc(ex.id)}"><option value="kg" ${(ex.defaultUnit||"kg")==="kg"?"selected":""}>kg</option><option value="lb" ${(ex.defaultUnit||"kg")==="lb"?"selected":""}>lb</option><option value="none" ${(ex.defaultUnit||"kg")==="none"?"selected":""}>不記重量</option></select></label><button class="secondary-button" data-pick-exercise="${esc(ex.id)}">＋ 加入訓練</button></div></article>`).join('')||'<div class="empty-state"><h3>沒有符合的動作</h3><p>試試其他關鍵字，或建立自己的動作。</p></div>';
 }
 function renderHistory(){
  const month=$('#historySearch').value;const workouts=[...state.workouts].filter(w=>!month||w.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
@@ -137,7 +138,7 @@ function renderHistory(){
  $('#historyEmpty').classList.toggle('hidden',workouts.length>0);
  $('#historyList').innerHTML=workouts.map(w=>{
   const sets=w.exercises.reduce((n,e)=>n+(e.sets||[]).filter(s=>s.weight!==''||s.reps!=='').length,0);
-  return `<article class="history-card"><div class="history-card-head"><div><h3>${fmtDate(w.date)}</h3><p class="history-meta">${w.exercises.length} 個動作 · ${sets} 組已填寫</p></div><div class="history-actions"><button class="tiny-button" title="編輯日期" aria-label="編輯日期" data-edit-workout="${esc(w.id)}">✎</button><button class="tiny-button" title="刪除整筆訓練" aria-label="刪除整筆訓練" data-delete-workout="${esc(w.id)}">×</button></div></div><div class="history-detail">${w.exercises.map(item=>{const ex=getExercise(item.exerciseId);const filled=(item.sets||[]).filter(s=>s.weight!==''||s.reps!=='');const detail=filled.length?filled.map((s,i)=>`第${i+1}組 ${s.weight!==''?esc(s.weight)+' kg':'—'} × ${s.reps!==''?esc(s.reps)+' 下':'—'}`).join('　·　'):'尚未填寫組數';return `<div class="history-exercise">${exerciseArt(ex)}<div><strong>${esc(ex.name)}</strong><small>${detail}</small></div></div>`;}).join('')||'<p class="muted">這天尚未加入動作。</p>'}<button class="secondary-button" data-open-date="${esc(w.date)}">查看／編輯這天的訓練</button></div></article>`;
+  return `<article class="history-card"><div class="history-card-head"><div><h3>${fmtDate(w.date)}</h3><p class="history-meta">${w.exercises.length} 個動作 · ${sets} 組已填寫</p></div><div class="history-actions"><button class="tiny-button" title="編輯日期" aria-label="編輯日期" data-edit-workout="${esc(w.id)}">✎</button><button class="tiny-button" title="刪除整筆訓練" aria-label="刪除整筆訓練" data-delete-workout="${esc(w.id)}">×</button></div></div><div class="history-detail">${w.exercises.map(item=>{const ex=getExercise(item.exerciseId);const filled=(item.sets||[]).filter(s=>s.weight!==''||s.reps!=='');const detail=filled.length?filled.map((s,i)=>`第${i+1}組 ${s.weight!==''?esc(s.weight)+' '+(s.unit||item.unit||ex.defaultUnit||'kg'):'—'} × ${s.reps!==''?esc(s.reps)+' 下':'—'}`).join('　·　'):'尚未填寫組數';return `<div class="history-exercise">${exerciseArt(ex)}<div><strong>${esc(ex.name)}</strong><small>${detail}</small></div></div>`;}).join('')||'<p class="muted">這天尚未加入動作。</p>'}<button class="secondary-button" data-open-date="${esc(w.date)}">查看／編輯這天的訓練</button></div></article>`;
  }).join('');
 }
 function renderStats(){
@@ -154,9 +155,9 @@ function exportJSON(){
 }
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
 function exportCSV(){
- const rows=[['日期','動作名稱','英文名稱','肌群','器材','組別','重量(kg)','次數','動作備註']];
+ const rows=[['日期','動作名稱','英文名稱','肌群','器材','組別','重量','單位','次數','動作備註']];
  [...state.workouts].sort((a,b)=>a.date.localeCompare(b.date)).forEach(w=>w.exercises.forEach(item=>{
-  const ex=getExercise(item.exerciseId);(item.sets||[]).forEach((s,i)=>rows.push([w.date,ex.name,ex.english,ex.muscle,ex.type,i+1,s.weight,s.reps,item.notes||'']));
+  const ex=getExercise(item.exerciseId);(item.sets||[]).forEach((s,i)=>rows.push([w.date,ex.name,ex.english,ex.muscle,ex.type,i+1,s.weight,s.unit||item.unit||ex.defaultUnit||'kg',s.reps,item.notes||'']));
  }));
  const csv='\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
  downloadFile(`fitlog-workouts-${todayISO()}.csv`,csv,'text/csv;charset=utf-8');toast('已匯出 CSV 訓練紀錄');
@@ -169,14 +170,14 @@ async function importJSON(file){
   if(!confirm(`將匯入 ${raw.exercises.length} 個動作、${raw.workouts.length} 天訓練紀錄，並取代目前裝置的資料。建議先匯出目前備份。要繼續嗎？`))return;
   const validExercises=raw.exercises.filter(e=>e&&typeof e.id==='string'&&typeof e.name==='string');
   const validWorkouts=raw.workouts.filter(w=>w&&typeof w.date==='string'&&Array.isArray(w.exercises)).map(w=>({...w,exercises:w.exercises.map(item=>({...item,sets:Array.isArray(item.sets)?item.sets.slice(0,3):[]}))}));
-  state={exercises:validExercises,workouts:validWorkouts};await persist();renderAll();toast('備份還原成功');
+  state={exercises:validExercises,workouts:validWorkouts};normalizeState();await persist();renderAll();toast('備份還原成功');
  }catch(e){alert('無法匯入這個檔案。請確認它是 FitLog 匯出的 JSON 備份。');}
  finally{$('#importJsonInput').value='';}
 }
 function renderAll(){renderWorkout();renderExerciseGrid();renderHistory();renderStats();}
 async function init(){
- try{db=await openDB();const saved=await dbGet();if(saved&&Array.isArray(saved.exercises)&&Array.isArray(saved.workouts))state=saved;else{state={exercises:builtInExercises,workouts:[]};await persist();}}
- catch(e){console.warn(e);useFallbackStorage=true;try{const saved=JSON.parse(localStorage.getItem('fitlog-fallback')||'null');if(saved)state=saved;else state={exercises:builtInExercises,workouts:[]};toast('目前使用瀏覽器備援儲存，請定期匯出備份。');}catch(_){state={exercises:builtInExercises,workouts:[]};}}
+ try{db=await openDB();const saved=await dbGet();if(saved&&Array.isArray(saved.exercises)&&Array.isArray(saved.workouts)){state=saved;normalizeState();}else{state={exercises:builtInExercises,workouts:[]};await persist();}}
+ catch(e){console.warn(e);useFallbackStorage=true;try{const saved=JSON.parse(localStorage.getItem('fitlog-fallback')||'null');if(saved){state=saved;normalizeState();}else state={exercises:builtInExercises,workouts:[]};toast('目前使用瀏覽器備援儲存，請定期匯出備份。');}catch(_){state={exercises:builtInExercises,workouts:[]};}}
  $('#workoutDate').value=todayISO();renderAll();
 }
 
@@ -200,6 +201,8 @@ document.addEventListener('click',async e=>{
  if(e.target.closest('#clearDataBtn')){if(confirm('確定清除這台裝置上的所有 FitLog 資料？此操作無法復原。請先確認已備份。')){state={exercises:builtInExercises,workouts:[]};await persist();renderAll();toast('已清除訓練紀錄，自訂動作也已移除。');}return;}
 });
 document.addEventListener('input',e=>{
+ if(e.target.matches('[data-exercise-unit]')){const ex=getExercise(e.target.dataset.exerciseUnit);ex.defaultUnit=e.target.value;persist();renderExerciseGrid();toast('已更新動作預設單位');}
+ if(e.target.matches('[data-item-unit]')){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===e.target.dataset.itemUnit);if(item){item.unit=e.target.value;(item.sets||[]).forEach(s=>s.unit=e.target.value==='none'?'kg':e.target.value);persist();renderWorkout();}}
  if(e.target.matches('[data-set-field]')){const value=e.target.value;const num=Number(value);if(value!==''&&(!Number.isFinite(num)||num<0))return;updateSet(e.target.dataset.itemId,Number(e.target.dataset.setIndex),e.target.dataset.setField,value);}
  if(e.target.matches('[data-item-notes]')){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===e.target.dataset.itemNotes);if(item){item.notes=e.target.value;persist();}}
 });
@@ -209,7 +212,7 @@ $('#pickerSearch').addEventListener('input',renderPicker);
 $('#historySearch').addEventListener('change',renderHistory);
 $('#customExerciseForm').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('#customName').value.trim();if(!name)return;
- const ex={id:uid(),name,english:$('#customEnglish').value.trim(),muscle:$('#customMuscle').value,type:$('#customType').value,notes:$('#customNotes').value.trim(),builtin:false};
+ const ex={id:uid(),name,english:$('#customEnglish').value.trim(),muscle:$('#customMuscle').value,type:$('#customType').value,notes:$('#customNotes').value.trim(),builtin:false,defaultUnit:$('#customUnit').value};
  state.exercises.push(ex);await persist();hideModal('customExerciseModal');renderExerciseGrid();renderStats();toast('已新增自訂動作');
  if(pickerMode==='add'&&currentPage==='workout')addExerciseToWorkout(ex.id);
 });
