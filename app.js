@@ -39,7 +39,7 @@ const builtInExercises = [
  ['romanian-deadlift','Romanian Deadlift','Romanian Deadlift','Legs','Barbell','Posterior-chain exercise','romanian-deadlift'],
  ['barbell-squat','Barbell Squat','Barbell Squat','Legs','Barbell','Compound lower-body exercise','barbell-back-squat'],
  ['deadlift','Deadlift','Deadlift','Full Body','Barbell','Full-body compound exercise','deadlift']
-].map(([id,name,english,muscle,type,notes,imageId])=>({id,name,english,muscle,type,notes,imageId,builtin:true,defaultUnit:type==='Bodyweight'?'none':'kg'}));
+].map(([id,name,english,muscle,type,notes])=>({id,name,english,muscle,type,notes,builtin:true,defaultUnit:type==='Bodyweight'?'none':'kg'}));
 
 let state = { exercises: [], workouts: [] };
 let db;
@@ -90,7 +90,7 @@ const builtInEnglishById = Object.fromEntries(builtInExercises.map(ex=>[ex.id,ex
 function normalizeState(){
  const muscleMap={'胸部':'Chest','背部':'Back','肩部':'Shoulders','腿部':'Legs','手臂':'Arms','核心':'Core','臀部':'Glutes','全身':'Full Body','其他':'Other'};
  const typeMap={'器械':'Machine','啞鈴':'Dumbbell','槓鈴':'Barbell','滑輪':'Cable','自重':'Bodyweight','其他':'Other'};
- state.exercises.forEach(ex=>{const built=builtInEnglishById[ex.id];if(built){ex.name=built.name;ex.english=built.english;ex.muscle=built.muscle;ex.type=built.type;ex.notes=built.notes;ex.imageId=built.imageId;ex.builtin=true;}else{ex.muscle=muscleMap[ex.muscle]||ex.muscle;ex.type=typeMap[ex.type]||ex.type;}});
+ state.exercises.forEach(ex=>{const built=builtInEnglishById[ex.id];if(built){ex.name=built.name;ex.english=built.english;ex.muscle=built.muscle;ex.type=built.type;ex.notes=built.notes;delete ex.imageId;ex.builtin=true;}else{ex.muscle=muscleMap[ex.muscle]||ex.muscle;ex.type=typeMap[ex.type]||ex.type;}});
 state.exercises.forEach(ex=>{if(!['kg','lb','none'].includes(ex.defaultUnit))ex.defaultUnit=ex.type==='Bodyweight'?'none':'kg';});state.workouts.forEach(w=>(w.exercises||[]).forEach(item=>{const ex=getExercise(item.exerciseId);item.unit=['kg','lb','none'].includes(item.unit)?item.unit:(ex.defaultUnit||'kg');(item.sets||[]).forEach(s=>{if(!['kg','lb'].includes(s.unit))s.unit=item.unit==='none'?'kg':item.unit;});}));}
 function workoutForDate(date){return state.workouts.find(w=>w.date===date);}
 function getOrCreateWorkout(date){
@@ -98,20 +98,9 @@ function getOrCreateWorkout(date){
 }
 function fmtDate(date){if(!date)return '';const [y,m,d]=date.split('-');return `${y}/${m}/${d}`;}
 function exerciseArt(ex){
- const imageId=ex.imageId||({
-  'chest-press':'chest-press','db-bench':'dumbbell-bench-press','incline-db':'incline-dumbbell-press',
-  'pec-deck':'pec-deck-fly','push-up':'push-up','lat-pulldown':'lat-pulldown','seated-row':'seated-cable-row',
-  'one-arm-row':'one-arm-dumbbell-row','assisted-pullup':'assisted-pull-up','back-extension':'back-extension',
-  'shoulder-press':'overhead-press','lateral-raise':'dumbbell-lateral-raise','rear-delt':'reverse-pec-deck',
-  'leg-press':'leg-press','leg-extension':'leg-extension','leg-curl':'leg-curl','goblet-squat':'goblet-squat',
-  'calf-raise':'calf-raise','hip-thrust':'hip-thrust','glute-kickback':'cable-glute-kickback',
-  'biceps-curl':'dumbbell-biceps-curl','hammer-curl':'hammer-curl','triceps-pushdown':'triceps-pushdown',
-  'triceps-extension':'overhead-triceps-extension','plank':'plank','crunch':'crunch','dead-bug':'dead-bug',
-  'romanian-deadlift':'romanian-deadlift','barbell-squat':'barbell-back-squat','deadlift':'deadlift'
- }[ex.id]||'push-up');
- const src=ex.imageData||`https://raw.githubusercontent.com/MarvinNazari/exercise-images/main/images/${encodeURIComponent(imageId)}/start.webp`;
- const fallback=ex.imageData?'':` onerror="this.onerror=null;this.src='https://exercise-dataset.com/images/flat/${encodeURIComponent(imageId)}-start.webp';this.onerror=function(){this.parentElement.classList.add('image-unavailable');this.remove();};"`;
- return `<div class="exercise-art"><img src="${src}" alt="${esc(ex.name)} exercise illustration" loading="lazy"${fallback}></div>`;
+ const alt=esc(ex.name);
+ if(ex.imageData)return `<div class="exercise-art"><img src="${ex.imageData}" alt="${alt} exercise image" loading="lazy"></div>`;
+ return `<div class="exercise-art image-placeholder" role="img" aria-label="${alt}: no image uploaded"><span>No image uploaded</span></div>`;
 }
 function renderWorkout(){
  const date=$('#workoutDate').value||todayISO();const w=workoutForDate(date);const list=w?.exercises||[];
@@ -209,7 +198,7 @@ document.addEventListener('click',async e=>{
  const tab=e.target.closest('[data-page]');if(tab){setPage(tab.dataset.page);return;}
  const close=e.target.closest('[data-close]');if(close){hideModal(close.dataset.close);return;}
  const pick=e.target.closest('[data-pick-exercise]');if(pick){addExerciseToWorkout(pick.dataset.pickExercise);return;}
- const removeImage=e.target.closest('[data-remove-exercise-image]');if(removeImage){const ex=getExercise(removeImage.dataset.removeExerciseImage);delete ex.imageData;await persist();renderExerciseGrid();renderWorkout();renderHistory();toast('Default exercise image restored');return;}
+ const removeImage=e.target.closest('[data-remove-exercise-image]');if(removeImage){const ex=getExercise(removeImage.dataset.removeExerciseImage);delete ex.imageData;await persist();renderExerciseGrid();renderWorkout();renderHistory();toast('Exercise image removed');return;}
  const addSet=e.target.closest('[data-add-set]');if(addSet){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===addSet.dataset.addSet);if(item&&item.sets.length<3){item.sets.push({weight:'',reps:''});await persist();renderWorkout();}return;}
  const clearSet=e.target.closest('[data-clear-set]');if(clearSet){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===clearSet.dataset.clearSet);const i=Number(clearSet.dataset.setIndex);if(item&&item.sets[i]){if(i===item.sets.length-1)item.sets.pop();else item.sets[i]={weight:'',reps:''};await persist();renderWorkout();}return;}
  const remove=e.target.closest('[data-remove-workout-exercise]');if(remove){if(!confirm('Remove this exercise from this workout?'))return;const w=workoutForDate($('#workoutDate').value||todayISO());if(w){w.exercises=w.exercises.filter(x=>x.id!==remove.dataset.removeWorkoutExercise);await persist();renderWorkout();}return;}
