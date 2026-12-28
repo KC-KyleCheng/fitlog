@@ -45,8 +45,6 @@ let state = { exercises: [], workouts: [] };
 let db;
 let useFallbackStorage = false;
 let currentPage = 'workout';
-let exerciseMuscleFilter = 'All';
-let pickerMuscleFilter = 'All';
 let pickerMode = 'add';
 let editingWorkoutId = null;
 let toastTimer;
@@ -111,8 +109,9 @@ function exerciseArt(ex){
   'triceps-extension':'overhead-triceps-extension','plank':'plank','crunch':'crunch','dead-bug':'dead-bug',
   'romanian-deadlift':'romanian-deadlift','barbell-squat':'barbell-back-squat','deadlift':'deadlift'
  }[ex.id]||'push-up');
- const src=`https://raw.githubusercontent.com/MarvinNazari/exercise-images/main/images/${encodeURIComponent(imageId)}/start.webp`;
- return `<div class="exercise-art"><img src="${src}" alt="${esc(ex.name)} exercise illustration" loading="lazy" onerror="this.onerror=null;this.src='https://exercise-dataset.com/images/flat/${encodeURIComponent(imageId)}-start.webp';this.onerror=function(){this.parentElement.classList.add('image-unavailable');this.remove();};"></div>`;
+ const src=ex.imageData||`https://raw.githubusercontent.com/MarvinNazari/exercise-images/main/images/${encodeURIComponent(imageId)}/start.webp`;
+ const fallback=ex.imageData?'':` onerror="this.onerror=null;this.src='https://exercise-dataset.com/images/flat/${encodeURIComponent(imageId)}-start.webp';this.onerror=function(){this.parentElement.classList.add('image-unavailable');this.remove();};"`;
+ return `<div class="exercise-art"><img src="${src}" alt="${esc(ex.name)} exercise illustration" loading="lazy"${fallback}></div>`;
 }
 function renderWorkout(){
  const date=$('#workoutDate').value||todayISO();const w=workoutForDate(date);const list=w?.exercises||[];
@@ -120,7 +119,7 @@ function renderWorkout(){
  $('#workoutEmpty').classList.toggle('hidden',list.length>0);
  $('#workoutExercises').innerHTML=list.map((item,index)=>{
   const ex=getExercise(item.exerciseId);const sets=(item.sets||[]).slice(0,3);
-  return `<article class="workout-card" data-workout-exercise="${esc(item.id)}"><div class="workout-card-head">${exerciseArt(ex)}<div class="workout-card-info"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'')}</p><div class="tag-row"><span class="tag">${esc(ex.muscle)}</span><span class="tag">${esc(ex.type)}</span></div><label class="unit-control">Unit for this workout <select data-item-unit="${esc(item.id)}"><option value="kg" ${(item.unit||ex.defaultUnit||"kg")==="kg"?"selected":""}>kg</option><option value="lb" ${(item.unit||ex.defaultUnit||"kg")==="lb"?"selected":""}>lb</option><option value="none" ${(item.unit||ex.defaultUnit||"kg")==="none"?"selected":""}>No weight</option></select></label></div><div class="card-menu"><button class="tiny-button" title="Remove exercise" aria-label="Remove ${esc(ex.name)}" data-remove-workout-exercise="${esc(item.id)}">×</button></div></div><div class="sets-table"><div class="sets-header"><span>Set</span><span>Weight (${item.unit||ex.defaultUnit||"kg"})</span><span>Reps</span><span></span></div>${[0,1,2].map(i=>{const s=sets[i]||{weight:'',reps:''};const active=i<sets.length;return `<div class="set-row"><span class="set-number">${i+1}</span><input type="number" min="0" max="9999" step="0.5" inputmode="decimal" placeholder="${active?(item.unit||ex.defaultUnit||"kg"):"—"}" aria-label="${esc(ex.name)} set ${i+1} weight (${item.unit||ex.defaultUnit||"kg"})" data-set-field="weight" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.weight??''):''}" ${active?'':'disabled'}><input type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="${active?'Reps':'—'}" aria-label="${esc(ex.name)} set ${i+1} reps" data-set-field="reps" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.reps??''):''}" ${active?'':'disabled'}><button class="remove-set" title="Clear this set" aria-label="Clear set ${i+1}" data-clear-set="${esc(item.id)}" data-set-index="${i}" ${active?'':'disabled'}>×</button></div>`;}).join('')}<div class="set-actions"><button class="add-set" data-add-set="${esc(item.id)}" ${sets.length>=3?'disabled':''}>＋ Add Set (${sets.length}/3)</button><span class="set-help">Up to 3 sets</span></div><input class="exercise-notes" type="text" maxlength="200" placeholder="Exercise notes (optional)" aria-label="${esc(ex.name)} notes" data-item-notes="${esc(item.id)}" value="${esc(item.notes||'')}"></div></article>`;
+  return `<article class="workout-card" data-workout-exercise="${esc(item.id)}"><div class="workout-card-head">${exerciseArt(ex)}<div class="workout-card-info"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'')}</p><label class="unit-control">Unit for this workout <select data-item-unit="${esc(item.id)}"><option value="kg" ${(item.unit||ex.defaultUnit||"kg")==="kg"?"selected":""}>kg</option><option value="lb" ${(item.unit||ex.defaultUnit||"kg")==="lb"?"selected":""}>lb</option><option value="none" ${(item.unit||ex.defaultUnit||"kg")==="none"?"selected":""}>No weight</option></select></label></div><div class="card-menu"><button class="tiny-button" title="Remove exercise" aria-label="Remove ${esc(ex.name)}" data-remove-workout-exercise="${esc(item.id)}">×</button></div></div><div class="sets-table"><div class="sets-header"><span>Set</span><span>Weight (${item.unit||ex.defaultUnit||"kg"})</span><span>Reps</span><span></span></div>${[0,1,2].map(i=>{const s=sets[i]||{weight:'',reps:''};const active=i<sets.length;return `<div class="set-row"><span class="set-number">${i+1}</span><input type="number" min="0" max="9999" step="0.5" inputmode="decimal" placeholder="${active?(item.unit||ex.defaultUnit||"kg"):"—"}" aria-label="${esc(ex.name)} set ${i+1} weight (${item.unit||ex.defaultUnit||"kg"})" data-set-field="weight" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.weight??''):''}" ${active?'':'disabled'}><input type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="${active?'Reps':'—'}" aria-label="${esc(ex.name)} set ${i+1} reps" data-set-field="reps" data-set-index="${i}" data-item-id="${esc(item.id)}" value="${active?esc(s.reps??''):''}" ${active?'':'disabled'}><button class="remove-set" title="Clear this set" aria-label="Clear set ${i+1}" data-clear-set="${esc(item.id)}" data-set-index="${i}" ${active?'':'disabled'}>×</button></div>`;}).join('')}<div class="set-actions"><button class="add-set" data-add-set="${esc(item.id)}" ${sets.length>=3?'disabled':''}>＋ Add Set (${sets.length}/3)</button><span class="set-help">Up to 3 sets</span></div><input class="exercise-notes" type="text" maxlength="200" placeholder="Exercise notes (optional)" aria-label="${esc(ex.name)} notes" data-item-notes="${esc(item.id)}" value="${esc(item.notes||'')}"></div></article>`;
  }).join('');
 }
 function updateSet(itemId,index,field,value){
@@ -133,17 +132,17 @@ function addExerciseToWorkout(exerciseId){
  if(w.exercises.some(e=>e.exerciseId===exerciseId)){toast('This exercise is already in today’s workout');return;}
  const ex=getExercise(exerciseId);const unit=ex.defaultUnit||'kg';w.exercises.push({id:uid(),exerciseId,unit,sets:[{weight:'',unit:unit==='none'?'kg':unit,reps:''}],notes:''});persist();renderWorkout();hideModal('exercisePickerModal');setPage('workout');toast('Added to workout');
 }
-function openPicker(mode='add'){pickerMode=mode;$('#pickerSearch').value='';pickerMuscleFilter='All';$$('#pickerFilters .filter-chip').forEach(b=>b.classList.toggle('selected',b.dataset.muscle==='All'));renderPicker();showModal('exercisePickerModal');setTimeout(()=>$('#pickerSearch').focus(),100);}
+function openPicker(mode='add'){pickerMode=mode;$('#pickerSearch').value='';renderPicker();showModal('exercisePickerModal');setTimeout(()=>$('#pickerSearch').focus(),100);}
 function renderPicker(){
  const q=$('#pickerSearch').value.trim().toLowerCase();
- const items=state.exercises.filter(e=>(pickerMuscleFilter==='All'||e.muscle===pickerMuscleFilter)&&[e.name,e.english,e.muscle,e.type].join(' ').toLowerCase().includes(q));
- $('#pickerList').innerHTML=items.map(ex=>`<button class="picker-item" data-pick-exercise="${esc(ex.id)}">${exerciseArt(ex)}<span class="picker-item-info"><strong>${esc(ex.name)}</strong><small>${esc(ex.english||'')}${ex.english?' · ':''}${esc(ex.muscle)} · ${esc(ex.type)}</small></span><span class="plus">＋</span></button>`).join('')||'<div class="empty-state"><h3>No exercises found</h3><p>Try another search or create a custom exercise.</p></div>';
+ const items=state.exercises.filter(e=>[e.name,e.english].join(' ').toLowerCase().includes(q));
+ $('#pickerList').innerHTML=items.map(ex=>`<button class="picker-item" data-pick-exercise="${esc(ex.id)}">${exerciseArt(ex)}<span class="picker-item-info"><strong>${esc(ex.name)}</strong><small>${esc(ex.english||'')}</small></span><span class="plus">＋</span></button>`).join('')||'<div class="empty-state"><h3>No exercises found</h3><p>Try another search or create a custom exercise.</p></div>';
 }
 function renderExerciseGrid(){
  const q=$('#exerciseSearch').value.trim().toLowerCase();
- const items=state.exercises.filter(e=>(exerciseMuscleFilter==='All'||e.muscle===exerciseMuscleFilter)&&[e.name,e.english,e.muscle,e.type].join(' ').toLowerCase().includes(q));
+ const items=state.exercises.filter(e=>[e.name,e.english].join(' ').toLowerCase().includes(q));
  $('#exerciseCount').textContent=`${state.exercises.length} exercises`;
- $('#exerciseGrid').innerHTML=items.map(ex=>`<article class="exercise-card">${exerciseArt(ex)}<div class="exercise-card-body"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'Custom exercise')}</p><div class="tag-row"><span class="tag">${esc(ex.muscle)}</span><span class="tag">${esc(ex.type)}</span></div><label class="unit-control">Default Weight Unit <select data-exercise-unit="${esc(ex.id)}"><option value="kg" ${(ex.defaultUnit||"kg")==="kg"?"selected":""}>kg</option><option value="lb" ${(ex.defaultUnit||"kg")==="lb"?"selected":""}>lb</option><option value="none" ${(ex.defaultUnit||"kg")==="none"?"selected":""}>No weight</option></select></label><button class="secondary-button" data-pick-exercise="${esc(ex.id)}">＋ Add to Workout</button></div></article>`).join('')||'<div class="empty-state"><h3>No matching exercises</h3><p>Try another search or create your own exercise.</p></div>';
+ $('#exerciseGrid').innerHTML=items.map(ex=>`<article class="exercise-card">${exerciseArt(ex)}<div class="exercise-card-body"><h3>${esc(ex.name)}</h3><p class="english-name">${esc(ex.english||'Custom exercise')}</p><label class="unit-control">Default Weight Unit <select data-exercise-unit="${esc(ex.id)}"><option value="kg" ${(ex.defaultUnit||"kg")==="kg"?"selected":""}>kg</option><option value="lb" ${(ex.defaultUnit||"kg")==="lb"?"selected":""}>lb</option><option value="none" ${(ex.defaultUnit||"kg")==="none"?"selected":""}>No weight</option></select></label><div class="exercise-image-actions"><label class="secondary-button image-upload-button">${ex.imageData?'Change Image':'Upload Image'}<input type="file" accept="image/jpeg,image/png,image/webp" data-exercise-image="${esc(ex.id)}"></label>${ex.imageData?`<button class="image-remove-button" type="button" data-remove-exercise-image="${esc(ex.id)}">Remove</button>`:''}</div><button class="secondary-button" data-pick-exercise="${esc(ex.id)}">＋ Add to Workout</button></div></article>`).join('')||'<div class="empty-state"><h3>No matching exercises</h3><p>Try another search or create your own exercise.</p></div>';
 }
 function renderHistory(){
  const month=$('#historySearch').value;const workouts=[...state.workouts].filter(w=>!month||w.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
@@ -169,9 +168,9 @@ function exportJSON(){
 }
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
 function exportCSV(){
- const rows=[['Date','Exercise','English Name','Muscle Group','Equipment','Set','Weight','Unit','Reps','Exercise Notes']];
+ const rows=[['Date','Exercise','Set','Weight','Unit','Reps','Exercise Notes']];
  [...state.workouts].sort((a,b)=>a.date.localeCompare(b.date)).forEach(w=>w.exercises.forEach(item=>{
-  const ex=getExercise(item.exerciseId);(item.sets||[]).forEach((s,i)=>rows.push([w.date,ex.name,ex.english,ex.muscle,ex.type,i+1,s.weight,s.unit||item.unit||ex.defaultUnit||'kg',s.reps,item.notes||'']));
+  const ex=getExercise(item.exerciseId);(item.sets||[]).forEach((s,i)=>rows.push([w.date,ex.name,i+1,s.weight,s.unit||item.unit||ex.defaultUnit||'kg',s.reps,item.notes||'']));
  }));
  const csv='\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
  downloadFile(`fitlog-workouts-${todayISO()}.csv`,csv,'text/csv;charset=utf-8');toast('Workout history exported as CSV');
@@ -188,6 +187,17 @@ async function importJSON(file){
  }catch(e){alert('Could not import this file. Make sure it is a JSON backup exported from FitLog.');}
  finally{$('#importJsonInput').value='';}
 }
+async function resizeExerciseImage(file){
+ if(!file||!/^image\/(jpeg|png|webp)$/.test(file.type))throw new Error('Please choose a JPG, PNG, or WebP image.');
+ if(file.size>15*1024*1024)throw new Error('Please choose an image smaller than 15 MB.');
+ let bitmap;
+ if('createImageBitmap' in window)bitmap=await createImageBitmap(file);
+ else bitmap=await new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not read this image.'));};img.src=url;});
+ const width=bitmap.width||bitmap.naturalWidth,height=bitmap.height||bitmap.naturalHeight;
+ const scale=Math.min(1,600/Math.max(width,height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);if(bitmap.close)bitmap.close();
+ let data=canvas.toDataURL('image/webp',0.82);if(!data.startsWith('data:image/webp'))data=canvas.toDataURL('image/jpeg',0.82);return data;
+}
 function renderAll(){renderWorkout();renderExerciseGrid();renderHistory();renderStats();}
 async function init(){
  try{db=await openDB();const saved=await dbGet();if(saved&&Array.isArray(saved.exercises)&&Array.isArray(saved.workouts)){state=saved;normalizeState();}else{state={exercises:builtInExercises,workouts:[]};await persist();}}
@@ -199,14 +209,13 @@ document.addEventListener('click',async e=>{
  const tab=e.target.closest('[data-page]');if(tab){setPage(tab.dataset.page);return;}
  const close=e.target.closest('[data-close]');if(close){hideModal(close.dataset.close);return;}
  const pick=e.target.closest('[data-pick-exercise]');if(pick){addExerciseToWorkout(pick.dataset.pickExercise);return;}
+ const removeImage=e.target.closest('[data-remove-exercise-image]');if(removeImage){const ex=getExercise(removeImage.dataset.removeExerciseImage);delete ex.imageData;await persist();renderExerciseGrid();renderWorkout();renderHistory();toast('Default exercise image restored');return;}
  const addSet=e.target.closest('[data-add-set]');if(addSet){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===addSet.dataset.addSet);if(item&&item.sets.length<3){item.sets.push({weight:'',reps:''});await persist();renderWorkout();}return;}
  const clearSet=e.target.closest('[data-clear-set]');if(clearSet){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===clearSet.dataset.clearSet);const i=Number(clearSet.dataset.setIndex);if(item&&item.sets[i]){if(i===item.sets.length-1)item.sets.pop();else item.sets[i]={weight:'',reps:''};await persist();renderWorkout();}return;}
  const remove=e.target.closest('[data-remove-workout-exercise]');if(remove){if(!confirm('Remove this exercise from this workout?'))return;const w=workoutForDate($('#workoutDate').value||todayISO());if(w){w.exercises=w.exercises.filter(x=>x.id!==remove.dataset.removeWorkoutExercise);await persist();renderWorkout();}return;}
  const del=e.target.closest('[data-delete-workout]');if(del){if(!confirm('Delete this entire workout? This cannot be undone. Export a backup first.'))return;state.workouts=state.workouts.filter(w=>w.id!==del.dataset.deleteWorkout);await persist();renderHistory();toast('Workout deleted');return;}
  const edit=e.target.closest('[data-edit-workout]');if(edit){editingWorkoutId=edit.dataset.editWorkout;const w=state.workouts.find(x=>x.id===editingWorkoutId);if(w){$('#editWorkoutDate').value=w.date;showModal('editWorkoutModal');}return;}
  const openDate=e.target.closest('[data-open-date]');if(openDate){$('#workoutDate').value=openDate.dataset.openDate;setPage('workout');return;}
- const filter=e.target.closest('#muscleFilters [data-muscle]');if(filter){exerciseMuscleFilter=filter.dataset.muscle;$$('#muscleFilters .filter-chip').forEach(b=>b.classList.toggle('selected',b===filter));renderExerciseGrid();return;}
- const pfilter=e.target.closest('#pickerFilters [data-muscle]');if(pfilter){pickerMuscleFilter=pfilter.dataset.muscle;$$('#pickerFilters .filter-chip').forEach(b=>b.classList.toggle('selected',b===pfilter));renderPicker();return;}
  if(e.target.closest('#addExerciseBtn')){openPicker('add');return;}
  if(e.target.closest('#customExerciseBtn')||e.target.closest('#pickerCreateBtn')){hideModal('exercisePickerModal');openCustomExercise();return;}
  if(e.target.closest('#backupTopBtn')){setPage('data');return;}
@@ -220,13 +229,20 @@ document.addEventListener('input',e=>{
  if(e.target.matches('[data-set-field]')){const value=e.target.value;const num=Number(value);if(value!==''&&(!Number.isFinite(num)||num<0))return;updateSet(e.target.dataset.itemId,Number(e.target.dataset.setIndex),e.target.dataset.setField,value);}
  if(e.target.matches('[data-item-notes]')){const w=workoutForDate($('#workoutDate').value||todayISO());const item=w?.exercises.find(x=>x.id===e.target.dataset.itemNotes);if(item){item.notes=e.target.value;persist();}}
 });
+document.addEventListener('change',async e=>{
+ const input=e.target.closest('[data-exercise-image]');if(!input||!input.files?.[0])return;
+ const ex=getExercise(input.dataset.exerciseImage);const file=input.files[0];
+ try{ex.imageData=await resizeExerciseImage(file);await persist();renderExerciseGrid();renderWorkout();renderHistory();toast('Exercise image updated');}
+ catch(err){toast(err.message||'Could not process this image.');}
+ finally{input.value='';}
+});
 $('#workoutDate').addEventListener('change',()=>{renderWorkout();});
 $('#exerciseSearch').addEventListener('input',renderExerciseGrid);
 $('#pickerSearch').addEventListener('input',renderPicker);
 $('#historySearch').addEventListener('change',renderHistory);
 $('#customExerciseForm').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('#customName').value.trim();if(!name)return;
- const ex={id:uid(),name,english:'',muscle:$('#customMuscle').value,type:$('#customType').value,notes:$('#customNotes').value.trim(),builtin:false,defaultUnit:$('#customUnit').value};
+ const ex={id:uid(),name,english:'',muscle:'Other',type:'Other',notes:$('#customNotes').value.trim(),builtin:false,defaultUnit:$('#customUnit').value};
  state.exercises.push(ex);await persist();hideModal('customExerciseModal');renderExerciseGrid();renderStats();toast('Custom exercise added');
  if(pickerMode==='add'&&currentPage==='workout')addExerciseToWorkout(ex.id);
 });

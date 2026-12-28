@@ -64,16 +64,6 @@
       <input type="search" id="exerciseSearch" placeholder="Search exercises, e.g. bench press or row" aria-label="Search exercises">
       <button class="secondary-button" id="customExerciseBtn">＋ Custom</button>
     </div>
-    <div class="filter-row" id="muscleFilters">
-      <button class="filter-chip selected" data-muscle="All">All</button>
-      <button class="filter-chip" data-muscle="Chest">Chest</button>
-      <button class="filter-chip" data-muscle="Back">Back</button>
-      <button class="filter-chip" data-muscle="Shoulders">Shoulders</button>
-      <button class="filter-chip" data-muscle="Legs">Legs</button>
-      <button class="filter-chip" data-muscle="Arms">Arms</button>
-      <button class="filter-chip" data-muscle="Core">Core</button>
-      <button class="filter-chip" data-muscle="Glutes">Glutes</button>
-    </div>
     <div class="exercise-grid" id="exerciseGrid"></div>
   </section>
 
@@ -118,9 +108,6 @@
   <div class="modal">
     <div class="modal-head"><div><p class="eyebrow">EXERCISE POOL</p><h2 id="pickerTitle">Choose an Exercise</h2></div><button class="close-button" data-close="exercisePickerModal" aria-label="Close">×</button></div>
     <input type="search" id="pickerSearch" placeholder="Search exercise names">
-    <div class="filter-row compact" id="pickerFilters">
-      <button class="filter-chip selected" data-muscle="All">All</button><button class="filter-chip" data-muscle="Chest">Chest</button><button class="filter-chip" data-muscle="Back">Back</button><button class="filter-chip" data-muscle="Shoulders">Shoulders</button><button class="filter-chip" data-muscle="Legs">Legs</button><button class="filter-chip" data-muscle="Arms">Arms</button><button class="filter-chip" data-muscle="Core">Core</button><button class="filter-chip" data-muscle="Glutes">Glutes</button>
-    </div>
     <div class="picker-list" id="pickerList"></div>
     <button class="secondary-button full-button" id="pickerCreateBtn">＋ Create Custom Exercise</button>
   </div>
@@ -132,9 +119,8 @@
     <form id="customExerciseForm">
       <label class="field-label" for="customName">Exercise Name *</label><input id="customName" required maxlength="80" placeholder="e.g. Incline Dumbbell Press">
 
-      <div class="form-two"><div><label class="field-label" for="customMuscle">Primary Muscle Group</label><select id="customMuscle"><option>Chest</option><option>Back</option><option>Shoulders</option><option>Legs</option><option>Arms</option><option>Core</option><option>Glutes</option><option>Full Body</option></select></div><div><label class="field-label" for="customType">Equipment Type</label><select id="customType"><option>Machine</option><option>Dumbbell</option><option>Barbell</option><option>Cable</option><option>Bodyweight</option><option>Other</option></select></div></div>
       <label class="field-label" for="customUnit">Default Weight Unit</label><select id="customUnit"><option value="kg">kg</option><option value="lb">lb</option><option value="none">No weight</option></select><label class="field-label" for="customNotes">Notes (optional)</label><textarea id="customNotes" rows="2" placeholder="Machine setup, form reminders, etc."></textarea>
-      <p class="form-hint">Custom exercises use a generic illustration. Personal image uploads are not supported.</p>
+      <p class="form-hint">You can upload a personal image for any exercise from the Exercise Library.</p>
       <button class="primary-button full-button" type="submit">Save Exercise</button>
     </form>
   </div>
