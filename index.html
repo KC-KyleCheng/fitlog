@@ -30,6 +30,7 @@
 
   <nav class="tabs" aria-label="Main navigation">
     <button class="tab active" data-page="workout"><span>＋</span>Workout</button>
+    <button class="tab" data-page="presets"><span>☰</span>Presets</button>
     <button class="tab" data-page="exercises"><span>▦</span>Exercises</button>
     <button class="tab" data-page="history"><span>◷</span>History</button>
     <button class="tab" data-page="data"><span>⇧</span>Data</button>
@@ -53,6 +54,16 @@
       <p>Choose exercises from the library, then enter the weight and reps for each set.</p>
     </div>
     <button class="primary-button full-button" id="addExerciseBtn">＋ Add Exercise</button>
+    <button class="secondary-button full-button" id="usePresetBtn">☰ Use a Preset</button>
+  </section>
+
+  <section class="page" id="page-presets">
+    <div class="section-heading">
+      <div><h2>Your Presets</h2><p class="muted">Group exercises and add them to a workout in one tap.</p></div>
+      <span class="count-pill" id="presetCount">0 presets</span>
+    </div>
+    <div id="presetList" class="history-list"></div>
+    <button class="primary-button full-button" id="newPresetBtn">＋ New Preset</button>
   </section>
 
   <section class="page" id="page-exercises">
@@ -119,7 +130,7 @@
     <form id="customExerciseForm">
       <label class="field-label" for="customName">Exercise Name *</label><input id="customName" required maxlength="80" placeholder="e.g. Incline Dumbbell Press">
 
-      <label class="field-label" for="customUnit">Default Weight Unit</label><select id="customUnit"><option value="kg">kg</option><option value="lb">lb</option><option value="none">No weight</option></select><label class="field-label" for="customNotes">Notes (optional)</label><textarea id="customNotes" rows="2" placeholder="Machine setup, form reminders, etc."></textarea>
+      <label class="field-label" for="customUnit">Default Weight Unit</label><select id="customUnit"><option value="lb">lb</option><option value="kg">kg</option><option value="none">No weight</option></select><label class="field-label" for="customNotes">Notes (optional)</label><textarea id="customNotes" rows="2" placeholder="Machine setup, form reminders, etc."></textarea>
       <p class="form-hint">You can upload a personal image for any exercise from the Exercise Library.</p>
       <button class="primary-button full-button" type="submit">Save Exercise</button>
     </form>
@@ -132,6 +143,25 @@
     <label class="field-label" for="editWorkoutDate">Workout Date</label><input class="date-input" type="date" id="editWorkoutDate">
     <p class="form-hint">If a workout already exists on that date, the entries will be merged.</p>
     <button class="primary-button full-button" id="saveWorkoutDateBtn">Save Date</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="presetPickerModal" role="dialog" aria-modal="true" aria-labelledby="presetPickerTitle">
+  <div class="modal">
+    <div class="modal-head"><h2 id="presetPickerTitle">Choose a Preset</h2><button class="close-button" data-close="presetPickerModal" aria-label="Close">×</button></div>
+    <div class="picker-list" id="presetPickerList"></div>
+    <button class="secondary-button full-button" id="pickerNewPresetBtn">＋ New Preset</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="presetEditorModal" role="dialog" aria-modal="true" aria-labelledby="presetEditorTitle">
+  <div class="modal">
+    <div class="modal-head"><h2 id="presetEditorTitle">New Preset</h2><button class="close-button" data-close="presetEditorModal" aria-label="Close">×</button></div>
+    <label class="field-label" for="presetName">Preset Name</label><input id="presetName" maxlength="60" placeholder="e.g. Push Day">
+    <ol class="preset-selected" id="presetSelected"></ol>
+    <input type="search" id="presetSearch" placeholder="Search exercises to add" aria-label="Search exercises to add">
+    <div class="picker-list preset-options" id="presetOptions"></div>
+    <button class="primary-button full-button" id="savePresetBtn">Save Preset</button>
   </div>
 </div>
 

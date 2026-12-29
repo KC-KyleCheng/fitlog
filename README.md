@@ -10,8 +10,10 @@ FitLog is a free, mobile-friendly workout logging web app designed for GitHub Pa
 - **User-uploaded exercise images** — upload an image for any exercise, replace it, or remove it. Every exercise starts without an image; there are no built-in image assets.
 - **Automatic image fitting** — uploaded images are resized while preserving their aspect ratio and displayed using `object-fit: contain`, so the full image fits inside the exercise image area without being cropped. Exercises without an uploaded image show a neutral placeholder.
 - **Exercise notes** — add notes to an exercise. Notes are also displayed beside that exercise in workout history when present.
-- **Sets, reps, and weights** — record up to three sets per exercise, with weight and reps entered separately for each set.
-- **Flexible weight units** — choose a default unit (`kg` or `lb`) for each exercise and override it on an individual workout entry. Historical entries retain the unit recorded at the time.
+- **Workout presets** — save groups of exercises and add them to a workout in one tap.
+- **Sets, reps, and weights** — each exercise starts with three sets, pre-filled from the most recent earlier session.
+- **Collapsible history** — each date shows a summary and expands to full details.
+- **Flexible weight units** — the default unit is `lb`; change it to `kg` for each exercise and override it on an individual workout entry. Historical entries retain the unit recorded at the time.
 - **Workout history** — review past sessions and edit or delete workout records.
 - **Data export and restore** — export a JSON backup, export CSV for spreadsheets, and restore data from a JSON backup.
 - **Local browser storage** — workout data is stored in the browser using IndexedDB.

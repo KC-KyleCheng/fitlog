@@ -39,9 +39,12 @@ const builtInExercises = [
  ['romanian-deadlift','Romanian Deadlift','Romanian Deadlift','Legs','Barbell','Posterior-chain exercise','romanian-deadlift'],
  ['barbell-squat','Barbell Squat','Barbell Squat','Legs','Barbell','Compound lower-body exercise','barbell-back-squat'],
  ['deadlift','Deadlift','Deadlift','Full Body','Barbell','Full-body compound exercise','deadlift']
-].map(([id,name,english,muscle,type,notes])=>({id,name,english,muscle,type,notes,builtin:true,defaultUnit:type==='Bodyweight'?'none':'kg'}));
+].map(([id,name,english,muscle,type,notes])=>({id,name,english,muscle,type,notes,builtin:true,defaultUnit:type==='Bodyweight'?'none':'lb'}));
 
-let state = { exercises: [], workouts: [] };
+const freshState = () => ({exercises:builtInExercises.map(e=>({...e})),workouts:[],presets:[],unitsMigrated:true});
+let state = { exercises: [], workouts: [], presets: [] };
+let presetDraft = null;
+const expandedHistory = new Set();
 let db;
 let useFallbackStorage = false;
 let currentPage = 'workout';
@@ -80,18 +83,34 @@ function setPage(page){
  currentPage=page;
  $$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  $$('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
- const labels={workout:['Today’s Workout','WORKOUT LOG','Every rep counts.'],exercises:['Exercise Library','EXERCISE LIBRARY','Find an exercise and add it to your workout.'],history:['Workout History','TRAINING HISTORY','Every workout is worth remembering.'],data:['Your Data','YOUR DATA','Back up your data and protect your progress.']};
+ const labels={workout:['Today’s Workout','WORKOUT LOG','Every rep counts.'],presets:['Workout Presets','PRESETS','Build a routine once, reuse it any day.'],exercises:['Exercise Library','EXERCISE LIBRARY','Find an exercise and add it to your workout.'],history:['Workout History','TRAINING HISTORY','Every workout is worth remembering.'],data:['Your Data','YOUR DATA','Back up your data and protect your progress.']};
  $('#pageTitle').textContent=labels[page][0];$('#todayEyebrow').textContent=labels[page][1];$('#pageSubtitle').textContent=labels[page][2];
- if(page==='workout')renderWorkout();if(page==='exercises')renderExerciseGrid();if(page==='history')renderHistory();if(page==='data')renderStats();
+ if(page==='workout')renderWorkout();if(page==='exercises')renderExerciseGrid();if(page==='presets')renderPresets();if(page==='history')renderHistory();if(page==='data')renderStats();
  window.scrollTo({top:0,behavior:'smooth'});
 }
-function getExercise(id){return state.exercises.find(e=>e.id===id)||{id,name:'Deleted Exercise',english:'',muscle:'Other',type:'Other',defaultUnit:'kg'};}
+function getExercise(id){return state.exercises.find(e=>e.id===id)||{id,name:'Deleted Exercise',english:'',muscle:'Other',type:'Other',defaultUnit:'lb'};}
 const builtInEnglishById = Object.fromEntries(builtInExercises.map(ex=>[ex.id,ex]));
 function normalizeState(){
  const muscleMap={'胸部':'Chest','背部':'Back','肩部':'Shoulders','腿部':'Legs','手臂':'Arms','核心':'Core','臀部':'Glutes','全身':'Full Body','其他':'Other'};
  const typeMap={'器械':'Machine','啞鈴':'Dumbbell','槓鈴':'Barbell','滑輪':'Cable','自重':'Bodyweight','其他':'Other'};
  state.exercises.forEach(ex=>{const built=builtInEnglishById[ex.id];if(built){ex.name=built.name;ex.english=built.english;ex.muscle=built.muscle;ex.type=built.type;ex.notes=built.notes;delete ex.imageId;ex.builtin=true;}else{ex.muscle=muscleMap[ex.muscle]||ex.muscle;ex.type=typeMap[ex.type]||ex.type;}});
-state.exercises.forEach(ex=>{if(!['kg','lb','none'].includes(ex.defaultUnit))ex.defaultUnit=ex.type==='Bodyweight'?'none':'kg';});state.workouts.forEach(w=>(w.exercises||[]).forEach(item=>{const ex=getExercise(item.exerciseId);item.unit=['kg','lb','none'].includes(item.unit)?item.unit:(ex.defaultUnit||'kg');(item.sets||[]).forEach(s=>{if(!['kg','lb'].includes(s.unit))s.unit=item.unit==='none'?'kg':item.unit;});}));}
+state.exercises.forEach(ex=>{if(!['kg','lb','none'].includes(ex.defaultUnit))ex.defaultUnit=ex.type==='Bodyweight'?'none':'kg';});state.workouts.forEach(w=>(w.exercises||[]).forEach(item=>{const ex=getExercise(item.exerciseId);item.unit=['kg','lb','none'].includes(item.unit)?item.unit:(ex.defaultUnit||'kg');(item.sets||[]).forEach(s=>{if(!['kg','lb'].includes(s.unit))s.unit=item.unit==='none'?'kg':item.unit;});}));
+ const knownIds=new Set(state.exercises.map(e=>e.id));
+ state.presets=(Array.isArray(state.presets)?state.presets:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Array.isArray(p.exerciseIds)).map(p=>({...p,exerciseIds:p.exerciseIds.filter(id=>knownIds.has(id))}));
+ migrateDefaultUnits();
+}
+// One-time switch of the old kg default to lb. Exercises last logged with a kg weight stay in kg.
+function migrateDefaultUnits(){
+ if(state.unitsMigrated)return;
+ const newestFirst=[...state.workouts].sort((a,b)=>b.date.localeCompare(a.date));
+ state.exercises.forEach(ex=>{
+  if(ex.defaultUnit!=='kg')return;
+  let last;
+  for(const w of newestFirst){last=(w.exercises||[]).find(i=>i.exerciseId===ex.id&&(i.sets||[]).some(s=>(s.weight??'')!==''));if(last)break;}
+  if(!last||last.unit!=='kg')ex.defaultUnit='lb';
+ });
+ state.unitsMigrated=true;
+}
 function workoutForDate(date){return state.workouts.find(w=>w.date===date);}
 function getOrCreateWorkout(date){
  let w=workoutForDate(date);if(!w){w={id:uid(),date,exercises:[],createdAt:new Date().toISOString()};state.workouts.push(w);}return w;
@@ -116,10 +135,66 @@ function updateSet(itemId,index,field,value){
  while(item.sets.length<=index)item.sets.push({weight:'',reps:''});
  if(index>2)return;item.sets[index][field]=value;persist();
 }
-function addExerciseToWorkout(exerciseId){
+const isFilled = s => !!s && ((s.weight??'')!=='' || (s.reps??'')!=='');
+function lastPerformance(exerciseId,beforeDate){
+ const past=state.workouts.filter(w=>w.date<beforeDate).sort((a,b)=>b.date.localeCompare(a.date));
+ for(const w of past){const item=w.exercises.find(i=>i.exerciseId===exerciseId&&(i.sets||[]).some(isFilled));if(item)return item;}
+ return null;
+}
+// Always 3 sets, pre-filled from the most recent earlier session (in that session's unit).
+function buildEntry(exerciseId,date){
+ const last=lastPerformance(exerciseId,date);
+ const unit=last?.unit||getExercise(exerciseId).defaultUnit||'lb';
+ const sets=[0,1,2].map(i=>({weight:last?.sets[i]?.weight??'',reps:last?.sets[i]?.reps??'',unit:unit==='none'?'kg':unit}));
+ return {id:uid(),exerciseId,unit,sets,notes:''};
+}
+function addExercisesToWorkout(exerciseIds){
  const date=$('#workoutDate').value||todayISO();const w=getOrCreateWorkout(date);
- if(w.exercises.some(e=>e.exerciseId===exerciseId)){toast('This exercise is already in today’s workout');return;}
- const ex=getExercise(exerciseId);const unit=ex.defaultUnit||'kg';w.exercises.push({id:uid(),exerciseId,unit,sets:[{weight:'',unit:unit==='none'?'kg':unit,reps:''}],notes:''});persist();renderWorkout();hideModal('exercisePickerModal');setPage('workout');toast('Added to workout');
+ let added=0;
+ exerciseIds.forEach(id=>{if(!w.exercises.some(e=>e.exerciseId===id)){w.exercises.push(buildEntry(id,date));added++;}});
+ if(added){persist();renderWorkout();}
+ return added;
+}
+function addExerciseToWorkout(exerciseId){
+ if(!addExercisesToWorkout([exerciseId])){toast('This exercise is already in today’s workout');return;}
+ hideModal('exercisePickerModal');setPage('workout');toast('Added to workout');
+}
+function applyPreset(presetId){
+ const preset=state.presets.find(p=>p.id===presetId);if(!preset)return;
+ const added=addExercisesToWorkout(preset.exerciseIds);
+ hideModal('presetPickerModal');setPage('workout');
+ toast(added?`Added ${added} exercises from ${preset.name}`:'These exercises are already in this workout');
+}
+function presetNames(p){return p.exerciseIds.map(id=>esc(getExercise(id).name)).join(', ');}
+function renderPresets(){
+ $('#presetCount').textContent=`${state.presets.length} presets`;
+ $('#presetList').innerHTML=state.presets.map(p=>`<article class="preset-card"><h3>${esc(p.name)}</h3><p class="muted">${presetNames(p)}</p><div class="preset-actions"><button class="primary-button" data-apply-preset="${esc(p.id)}">Add to Workout</button><button class="secondary-button" data-edit-preset="${esc(p.id)}">Edit</button><button class="danger-button" data-delete-preset="${esc(p.id)}">Delete</button></div></article>`).join('')||'<div class="empty-state"><h3>No presets yet</h3><p>Create a preset such as “Push Day” to add several exercises at once.</p></div>';
+}
+function openPresetPicker(){
+ $('#presetPickerList').innerHTML=state.presets.map(p=>`<button class="picker-item" data-apply-preset="${esc(p.id)}"><span class="picker-item-info"><strong>${esc(p.name)}</strong><small>${presetNames(p)}</small></span><span class="plus">＋</span></button>`).join('')||'<div class="empty-state"><h3>No presets yet</h3><p>Create your first one below.</p></div>';
+ showModal('presetPickerModal');
+}
+function openPresetEditor(id){
+ const p=state.presets.find(x=>x.id===id);
+ presetDraft=p?{id:p.id,name:p.name,exerciseIds:[...p.exerciseIds]}:{id:null,name:'',exerciseIds:[]};
+ $('#presetEditorTitle').textContent=p?'Edit Preset':'New Preset';
+ $('#presetName').value=presetDraft.name;$('#presetSearch').value='';
+ renderPresetEditor();showModal('presetEditorModal');
+}
+function renderPresetEditor(){
+ const ids=presetDraft.exerciseIds;
+ $('#presetSelected').innerHTML=ids.map((id,i)=>{const name=esc(getExercise(id).name);return `<li><span>${name}</span><button class="tiny-button" type="button" data-preset-up="${i}" aria-label="Move ${name} up" ${i?'':'disabled'}>↑</button><button class="tiny-button" type="button" data-preset-toggle="${esc(id)}" aria-label="Remove ${name}">×</button></li>`;}).join('')||'<li class="muted">No exercises yet. Pick some below.</li>';
+ const q=$('#presetSearch').value.trim().toLowerCase();
+ $('#presetOptions').innerHTML=state.exercises.filter(e=>[e.name,e.english].join(' ').toLowerCase().includes(q)).map(ex=>`<button class="picker-item" type="button" data-preset-toggle="${esc(ex.id)}" aria-pressed="${ids.includes(ex.id)}"><span class="picker-item-info"><strong>${esc(ex.name)}</strong></span><span class="plus">${ids.includes(ex.id)?'✓':'＋'}</span></button>`).join('');
+}
+async function savePreset(){
+ const name=$('#presetName').value.trim();
+ if(!name){toast('Please name this preset');return;}
+ if(!presetDraft.exerciseIds.length){toast('Add at least one exercise');return;}
+ const preset={id:presetDraft.id||uid(),name,exerciseIds:presetDraft.exerciseIds};
+ const i=state.presets.findIndex(p=>p.id===preset.id);
+ if(i<0)state.presets.push(preset);else state.presets[i]=preset;
+ await persist();hideModal('presetEditorModal');renderPresets();toast('Preset saved');
 }
 function openPicker(mode='add'){pickerMode=mode;$('#pickerSearch').value='';renderPicker();showModal('exercisePickerModal');setTimeout(()=>$('#pickerSearch').focus(),100);}
 function renderPicker(){
@@ -140,7 +215,8 @@ function renderHistory(){
  $('#historyEmpty').classList.toggle('hidden',workouts.length>0);
  $('#historyList').innerHTML=workouts.map(w=>{
   const sets=w.exercises.reduce((n,e)=>n+(e.sets||[]).filter(s=>s.weight!==''||s.reps!=='').length,0);
-  return `<article class="history-card"><div class="history-card-head"><div><h3>${fmtDate(w.date)}</h3><p class="history-meta">${w.exercises.length} exercises · ${sets} sets completed</p></div><div class="history-actions"><button class="tiny-button" title="Edit date" aria-label="Edit date" data-edit-workout="${esc(w.id)}">✎</button><button class="tiny-button" title="Delete workout" aria-label="Delete workout" data-delete-workout="${esc(w.id)}">×</button></div></div><div class="history-detail">${w.exercises.map(item=>{const ex=getExercise(item.exerciseId);const filled=(item.sets||[]).filter(s=>s.weight!==''||s.reps!=='');const detail=filled.length?filled.map((s,i)=>`Set ${i+1} ${s.weight!==''?esc(s.weight)+' '+(s.unit||item.unit||ex.defaultUnit||'kg'):'—'} × ${s.reps!==''?esc(s.reps)+' reps':'—'}`).join('　·　'):'No sets entered';return `<div class="history-exercise">${exerciseArt(ex)}<div><strong>${esc(ex.name)}</strong><small>${detail}</small>${item.notes?`<p class="history-exercise-notes"><strong>Notes:</strong> ${esc(item.notes)}</p>`:""}</div></div>`;}).join('')||'<p class="muted">No exercises added to this day.</p>'}<button class="secondary-button" data-open-date="${esc(w.date)}">View / Edit Workout</button></div></article>`;
+  const open=expandedHistory.has(w.id);
+  return `<article class="history-card"><div class="history-card-head"><button type="button" class="history-toggle" data-toggle-history="${esc(w.id)}" aria-expanded="${open}"><span class="chevron" aria-hidden="true">${open?'▾':'▸'}</span><span><strong>${fmtDate(w.date)}</strong><small>${w.exercises.length} exercises · ${sets} sets completed</small></span></button><div class="history-actions ${open?'':'hidden'}"><button class="tiny-button" title="Edit date" aria-label="Edit date" data-edit-workout="${esc(w.id)}">✎</button><button class="tiny-button" title="Delete workout" aria-label="Delete workout" data-delete-workout="${esc(w.id)}">×</button></div></div><div class="history-detail ${open?'':'hidden'}">${w.exercises.map(item=>{const ex=getExercise(item.exerciseId);const filled=(item.sets||[]).map((s,i)=>({...s,n:i+1})).filter(isFilled);const detail=filled.length?filled.map(s=>`Set ${s.n} ${s.weight!==''?esc(s.weight)+' '+(s.unit||item.unit||ex.defaultUnit||'kg'):'—'} × ${s.reps!==''?esc(s.reps)+' reps':'—'}`).join('　·　'):'No sets entered';return `<div class="history-exercise">${exerciseArt(ex)}<div><strong>${esc(ex.name)}</strong><small>${detail}</small>${item.notes?`<p class="history-exercise-notes"><strong>Notes:</strong> ${esc(item.notes)}</p>`:""}</div></div>`;}).join('')||'<p class="muted">No exercises added to this day.</p>'}<button class="secondary-button" data-open-date="${esc(w.date)}">View / Edit Workout</button></div></article>`;
  }).join('');
 }
 function renderStats(){
@@ -152,14 +228,14 @@ function downloadFile(filename,content,type){
  const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function exportJSON(){
- const payload={app:'FitLog',version:1,exportedAt:new Date().toISOString(),exercises:state.exercises,workouts:state.workouts};
+ const payload={app:'FitLog',version:1,exportedAt:new Date().toISOString(),exercises:state.exercises,workouts:state.workouts,presets:state.presets,unitsMigrated:state.unitsMigrated};
  downloadFile(`fitlog-backup-${todayISO()}.json`,JSON.stringify(payload,null,2),'application/json;charset=utf-8');toast('Full JSON backup exported');
 }
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
 function exportCSV(){
  const rows=[['Date','Exercise','Set','Weight','Unit','Reps','Exercise Notes']];
  [...state.workouts].sort((a,b)=>a.date.localeCompare(b.date)).forEach(w=>w.exercises.forEach(item=>{
-  const ex=getExercise(item.exerciseId);(item.sets||[]).forEach((s,i)=>rows.push([w.date,ex.name,i+1,s.weight,s.unit||item.unit||ex.defaultUnit||'kg',s.reps,item.notes||'']));
+  const ex=getExercise(item.exerciseId);(item.sets||[]).forEach((s,i)=>{if(isFilled(s))rows.push([w.date,ex.name,i+1,s.weight,s.unit||item.unit||ex.defaultUnit||'kg',s.reps,item.notes||'']);});
  }));
  const csv='\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
  downloadFile(`fitlog-workouts-${todayISO()}.csv`,csv,'text/csv;charset=utf-8');toast('Workout history exported as CSV');
@@ -172,7 +248,7 @@ async function importJSON(file){
   if(!confirm(`Import ${raw.exercises.length} exercises and ${raw.workouts.length} workout days, replacing the data on this device. Export a backup first. Continue?`))return;
   const validExercises=raw.exercises.filter(e=>e&&typeof e.id==='string'&&typeof e.name==='string');
   const validWorkouts=raw.workouts.filter(w=>w&&typeof w.date==='string'&&Array.isArray(w.exercises)).map(w=>({...w,exercises:w.exercises.map(item=>({...item,sets:Array.isArray(item.sets)?item.sets.slice(0,3):[]}))}));
-  state={exercises:validExercises,workouts:validWorkouts};normalizeState();await persist();renderAll();toast('Backup restored successfully');
+  state={exercises:validExercises,workouts:validWorkouts,presets:raw.presets||[],unitsMigrated:!!raw.unitsMigrated};normalizeState();await persist();renderAll();toast('Backup restored successfully');
  }catch(e){alert('Could not import this file. Make sure it is a JSON backup exported from FitLog.');}
  finally{$('#importJsonInput').value='';}
 }
@@ -187,10 +263,10 @@ async function resizeExerciseImage(file){
  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);if(bitmap.close)bitmap.close();
  let data=canvas.toDataURL('image/webp',0.82);if(!data.startsWith('data:image/webp'))data=canvas.toDataURL('image/jpeg',0.82);return data;
 }
-function renderAll(){renderWorkout();renderExerciseGrid();renderHistory();renderStats();}
+function renderAll(){renderWorkout();renderPresets();renderExerciseGrid();renderHistory();renderStats();}
 async function init(){
- try{db=await openDB();const saved=await dbGet();if(saved&&Array.isArray(saved.exercises)&&Array.isArray(saved.workouts)){state=saved;normalizeState();}else{state={exercises:builtInExercises,workouts:[]};await persist();}}
- catch(e){console.warn(e);useFallbackStorage=true;try{const saved=JSON.parse(localStorage.getItem('fitlog-fallback')||'null');if(saved){state=saved;normalizeState();}else state={exercises:builtInExercises,workouts:[]};toast('Using browser fallback storage. Export backups regularly.');}catch(_){state={exercises:builtInExercises,workouts:[]};}}
+ try{db=await openDB();const saved=await dbGet();if(saved&&Array.isArray(saved.exercises)&&Array.isArray(saved.workouts)){state=saved;normalizeState();await persist();}else{state=freshState();await persist();}}
+ catch(e){console.warn(e);useFallbackStorage=true;try{const saved=JSON.parse(localStorage.getItem('fitlog-fallback')||'null');if(saved){state=saved;normalizeState();}else state=freshState();toast('Using browser fallback storage. Export backups regularly.');}catch(_){state=freshState();}}
  $('#workoutDate').value=todayISO();renderAll();
 }
 
@@ -205,12 +281,21 @@ document.addEventListener('click',async e=>{
  const del=e.target.closest('[data-delete-workout]');if(del){if(!confirm('Delete this entire workout? This cannot be undone. Export a backup first.'))return;state.workouts=state.workouts.filter(w=>w.id!==del.dataset.deleteWorkout);await persist();renderHistory();toast('Workout deleted');return;}
  const edit=e.target.closest('[data-edit-workout]');if(edit){editingWorkoutId=edit.dataset.editWorkout;const w=state.workouts.find(x=>x.id===editingWorkoutId);if(w){$('#editWorkoutDate').value=w.date;showModal('editWorkoutModal');}return;}
  const openDate=e.target.closest('[data-open-date]');if(openDate){$('#workoutDate').value=openDate.dataset.openDate;setPage('workout');return;}
+ const toggle=e.target.closest('[data-toggle-history]');if(toggle){const id=toggle.dataset.toggleHistory;expandedHistory.has(id)?expandedHistory.delete(id):expandedHistory.add(id);renderHistory();$(`[data-toggle-history="${CSS.escape(id)}"]`)?.focus();return;}
+ const apply=e.target.closest('[data-apply-preset]');if(apply){applyPreset(apply.dataset.applyPreset);return;}
+ const editPreset=e.target.closest('[data-edit-preset]');if(editPreset){openPresetEditor(editPreset.dataset.editPreset);return;}
+ const delPreset=e.target.closest('[data-delete-preset]');if(delPreset){if(!confirm('Delete this preset? Logged workouts are not affected.'))return;state.presets=state.presets.filter(p=>p.id!==delPreset.dataset.deletePreset);await persist();renderPresets();toast('Preset deleted');return;}
+ const toggleEx=e.target.closest('[data-preset-toggle]');if(toggleEx){const id=toggleEx.dataset.presetToggle,ids=presetDraft.exerciseIds,i=ids.indexOf(id);i<0?ids.push(id):ids.splice(i,1);const top=$('#presetOptions').scrollTop;renderPresetEditor();$('#presetOptions').scrollTop=top;return;}
+ const up=e.target.closest('[data-preset-up]');if(up){const i=Number(up.dataset.presetUp),ids=presetDraft.exerciseIds;[ids[i-1],ids[i]]=[ids[i],ids[i-1]];renderPresetEditor();return;}
+ if(e.target.closest('#usePresetBtn')){openPresetPicker();return;}
+ if(e.target.closest('#newPresetBtn')||e.target.closest('#pickerNewPresetBtn')){hideModal('presetPickerModal');openPresetEditor();return;}
+ if(e.target.closest('#savePresetBtn')){await savePreset();return;}
  if(e.target.closest('#addExerciseBtn')){openPicker('add');return;}
  if(e.target.closest('#customExerciseBtn')||e.target.closest('#pickerCreateBtn')){hideModal('exercisePickerModal');openCustomExercise();return;}
  if(e.target.closest('#backupTopBtn')){setPage('data');return;}
  if(e.target.closest('#exportJsonBtn')){exportJSON();return;}
  if(e.target.closest('#exportCsvBtn')){exportCSV();return;}
- if(e.target.closest('#clearDataBtn')){if(confirm('Clear all FitLog data on this device? This cannot be undone. Make sure you have a backup.')){state={exercises:builtInExercises,workouts:[]};await persist();renderAll();toast('Workout history cleared. Custom exercises were also removed.');}return;}
+ if(e.target.closest('#clearDataBtn')){if(confirm('Clear all FitLog data on this device? This cannot be undone. Make sure you have a backup.')){state=freshState();await persist();renderAll();toast('Workout history cleared. Custom exercises and presets were also removed.');}return;}
 });
 document.addEventListener('input',e=>{
  if(e.target.matches('[data-exercise-unit]')){const ex=getExercise(e.target.dataset.exerciseUnit);ex.defaultUnit=e.target.value;persist();renderExerciseGrid();toast('Default unit updated');}
@@ -229,6 +314,7 @@ $('#workoutDate').addEventListener('change',()=>{renderWorkout();});
 $('#exerciseSearch').addEventListener('input',renderExerciseGrid);
 $('#pickerSearch').addEventListener('input',renderPicker);
 $('#historySearch').addEventListener('change',renderHistory);
+$('#presetSearch').addEventListener('input',renderPresetEditor);
 $('#customExerciseForm').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('#customName').value.trim();if(!name)return;
  const ex={id:uid(),name,english:'',muscle:'Other',type:'Other',notes:$('#customNotes').value.trim(),builtin:false,defaultUnit:$('#customUnit').value};
